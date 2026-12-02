@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Why Your Streaming LLM &amp; AI Webhooks Buffer Behind Docker Reverse Proxies (And the 25-Line Caddy v2 Fix) | AgentStack</title>
+  <meta name="description" content="Fix buffered SSE token streams and 504 timeouts on self-hosted AI agents behind Docker reverse proxies using Caddy v2 flush_interval -1, response_header_timeout, and zero-downtime reloads." />
+  <meta name="google-site-verification" content="OZG-oKcAh8Z1gOLSFiWvTeQg201us2WYifoJXy2IB4g" />
+  <meta name="p:domain_verify" content="4046b44add9410f9e58d8dd613a6b487" />
+  <link rel="canonical" href="https://soph1yzzz.github.io/agentstack-hq/posts/docker-caddy-reverse-proxy-ai-webhooks-2026/" />
+  <link rel="alternate" type="application/rss+xml" title="AgentStack RSS" href="https://soph1yzzz.github.io/agentstack-hq/rss.xml" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Why Your Streaming LLM &amp; AI Webhooks Buffer Behind Docker Reverse Proxies (And the 25-Line Caddy v2 Fix) | AgentStack" />
+  <meta property="og:description" content="Fix buffered SSE token streams and 504 timeouts on self-hosted AI agents behind Docker reverse proxies using Caddy v2 flush_interval -1, response_header_timeout, and zero-downtime reloads." />
+  <meta property="og:url" content="https://soph1yzzz.github.io/agentstack-hq/posts/docker-caddy-reverse-proxy-ai-webhooks-2026/" />
+  <meta property="og:image" content="https://soph1yzzz.github.io/agentstack-hq/assets/covers/docker-caddy-reverse-proxy-ai-webhooks-2026.png" />
+  <meta name="twitter:image" content="https://soph1yzzz.github.io/agentstack-hq/assets/covers/docker-caddy-reverse-proxy-ai-webhooks-2026.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+:root {
+  --bg: #0b1020;
+  --surface: #121a2e;
+  --surface-2: #18233d;
+  --text: #e6edf7;
+  --muted: #9aa8c7;
+  --accent: #38bdf8;
+  --accent-2: #34d399;
+  --border: #243252;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.72;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 900px; margin: 0 auto; padding: 0 20px; }
+header.site-header {
+  border-bottom: 1px solid var(--border);
+  background: rgba(11,16,32,0.92);
+  position: sticky; top: 0; backdrop-filter: blur(8px); z-index: 10;
+}
+.nav { display: flex; justify-content: space-between; align-items: center; height: 64px; }
+.logo { font-weight: 800; font-size: 1.2rem; color: #fff; letter-spacing: -0.02em; }
+.logo span { color: var(--accent-2); }
+.nav-links a { margin-left: 20px; color: var(--muted); font-weight: 500; font-size: 0.95rem; }
+.nav-links a:hover { color: #fff; }
+.hero { padding: 56px 0 36px; border-bottom: 1px solid var(--border); }
+.hero h1 { font-size: 2.3rem; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.02em; }
+.hero p { color: var(--muted); font-size: 1.1rem; max-width: 680px; margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; margin: 28px 0; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 22px; display: flex; flex-direction: column; justify-content: space-between;
+  transition: border-color 0.2s, transform 0.2s;
+}
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card h3 { margin: 0 0 10px; font-size: 1.15rem; line-height: 1.35; }
+.card p { color: var(--muted); font-size: 0.95rem; margin: 0 0 14px; }
+.meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+.tag {
+  display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
+  background: var(--surface-2); color: var(--accent); margin-right: 6px; border: 1px solid var(--border);
+}
+.btn {
+  display: inline-block; background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #06101f !important; font-weight: 700; padding: 9px 16px; border-radius: 8px;
+  font-size: 0.9rem; text-decoration: none !important;
+}
+.btn:hover { opacity: 0.92; }
+article { padding: 36px 0 60px; }
+article h1 { font-size: 2.2rem; line-height: 1.22; margin: 10px 0 16px; }
+article h2 { margin-top: 40px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 1.5rem; }
+article h3 { margin-top: 26px; font-size: 1.18rem; color: #fff; }
+.tldr-box {
+  background: var(--surface-2); border-left: 4px solid var(--accent-2);
+  padding: 16px 20px; border-radius: 8px; margin: 20px 0 28px;
+}
+.tldr-box strong { color: var(--accent-2); }
+blockquote.disclosure {
+  background: rgba(56,189,248,0.08); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px 16px; margin: 0 0 24px; font-size: 0.88rem; color: var(--muted);
+}
+.table-wrap { overflow-x: auto; margin: 24px 0; border-radius: 10px; border: 1px solid var(--border); }
+table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 0.93rem; }
+th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+th { background: var(--surface-2); color: #fff; font-weight: 700; }
+tr:last-child td { border-bottom: none; }
+pre { background: #070b15; border: 1px solid var(--border); border-radius: 10px; padding: 16px; overflow-x: auto; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+p code, li code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; color: var(--accent-2); }
+.aff-link { color: var(--accent-2); font-weight: 600; }
+footer.site-footer {
+  border-top: 1px solid var(--border); padding: 32px 0; color: var(--muted); font-size: 0.88rem; margin-top: 48px;
+}
+</style>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Why Your Streaming LLM & AI Webhooks Buffer Behind Docker Reverse Proxies (And the 25-Line Caddy v2 Fix)","description":"Fix buffered SSE token streams and 504 timeouts on self-hosted AI agents behind Docker reverse proxies using Caddy v2 flush_interval -1, response_header_timeout, and zero-downtime reloads.","datePublished":"2026-12-01","author":{"@type":"Organization","name":"AgentStack Research Desk"},"publisher":{"@type":"Organization","name":"AgentStack"},"mainEntityOfPage":"https://soph1yzzz.github.io/agentstack-hq/posts/docker-caddy-reverse-proxy-ai-webhooks-2026/","image":"https://soph1yzzz.github.io/agentstack-hq/assets/covers/docker-caddy-reverse-proxy-ai-webhooks-2026.png"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does Caddy buffer Server-Sent Events (SSE) from LLM APIs?","acceptedAnswer":{"@type":"Answer","text":"Reverse proxies buffer responses by default to optimize packet framing. Setting `flush_interval -1` inside Caddy's `reverse_proxy` block disables response buffering so every SSE token chunk streams to the client immediately."}},{"@type":"Question","name":"What timeout should I set in Caddy for slow AI agent webhooks?","acceptedAnswer":{"@type":"Answer","text":"Set `response_header_timeout 300s` inside `transport http` to allow up to 5 minutes for initial LLM prefill or multi-step agent execution, and set `stream_timeout 30m` for lengthy streaming generations."}},{"@type":"Question","name":"Does gzip compression break LLM streaming in Caddy?","acceptedAnswer":{"@type":"Answer","text":"It can delay token delivery if compression buffers chunks before flushing. Isolating your SSE/streaming endpoint into its own `handle` block without `encode gzip` ensures instant token-by-token delivery."}},{"@type":"Question","name":"How do I reload Caddy in Docker without disconnecting active users?","acceptedAnswer":{"@type":"Answer","text":"Run `docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile` followed by `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`. Caddy applies the new config gracefully with zero downtime."}}]}</script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="logo" href="https://soph1yzzz.github.io/agentstack-hq/">Agent<span>Stack</span></a>
+      <nav class="nav-links">
+        <a href="https://soph1yzzz.github.io/agentstack-hq/">Guides</a>
+        <a href="https://soph1yzzz.github.io/agentstack-hq/tools/">Recommended Stack</a>
+        <a href="https://soph1yzzz.github.io/agentstack-hq/rss.xml">RSS</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    
+      <article>
+        <div class="meta">2026-12-01 &middot; AgentStack Research Desk</div>
+        <h1>Why Your Streaming LLM &amp; AI Webhooks Buffer Behind Docker Reverse Proxies (And the 25-Line Caddy v2 Fix)</h1>
+        <div style="margin-bottom:18px;"><span class="tag">#docker</span><span class="tag">#webdev</span><span class="tag">#tutorial</span><span class="tag">#ai</span></div>
+        <img src="https://soph1yzzz.github.io/agentstack-hq/assets/covers/docker-caddy-reverse-proxy-ai-webhooks-2026.png" alt="Why Your Streaming LLM &amp; AI Webhooks Buffer Behind Docker Reverse Proxies (And the 25-Line Caddy v2 Fix)" style="width:100%;border-radius:12px;border:1px solid var(--border);margin:14px 0 22px;" />
+        <div class="tldr-box"><strong>Key Takeaway:</strong> Default reverse proxies buffer Server-Sent Events (SSE) and kill long LLM calls with 504 timeouts. Setting `flush_interval -1`, `response_header_timeout 300s`, and `stream_timeout 30m` inside a Dockerized Caddy v2 `handle` block fixes token-by-token streaming and multi-step AI webhooks in 25 lines.</div>
+        <blockquote class="disclosure"><strong>Transparency note: Some links in this article are affiliate links. If you sign up through them, AgentStack may earn a commission at no extra cost to you. We only recommend tools we evaluate rigorously.</strong></blockquote>
+<h2 id="quick-verdict-tl-dr">Quick Verdict (TL;DR)</h2>
+<ul>
+<li><strong>Why SSE streaming freezes in production:</strong> Reverse proxies buffer response chunks to optimize packet size—so your FastAPI, Ollama, or vLLM token stream sits blank for 20 seconds and then dumps the entire paragraph at once.</li>
+<li><strong>The 3-line Caddy v2 fix:</strong> Add <code>flush_interval -1</code>, <code>response_header_timeout 300s</code>, and <code>stream_timeout 30m</code> on your streaming/webhook <code>handle</code> block, and keep <code>encode gzip</code> outside that route.</li>
+<li><strong>Best hosting pairing:</strong> Run this Docker + Caddy v2 stack on a flat-rate ~$6–$9/mo <a href="https://soph1yzzz.github.io/agentstack-hq/go/hostinger/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Hostinger VPS</a> alongside self-hosted <a href="https://soph1yzzz.github.io/agentstack-hq/go/n8n/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">n8n</a>, or skip reverse-proxy ops entirely with managed HTTPS on <a href="https://soph1yzzz.github.io/agentstack-hq/go/railway/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Railway</a>.</li>
+</ul>
+<p>Your streaming AI chat or multi-step agent webhook works smoothly on <code>http://localhost:8000</code>. Then you put Docker and a reverse proxy in front of it for HTTPS—and suddenly token-by-token SSE streaming stalls, or long reasoning chains crash with <strong><code>504 Gateway Timeout</code></strong>.</p>
+<p>Below is the exact <strong>25-line Caddy v2 production configuration</strong> we deploy in 2026 for streaming LLMs, FastAPI AI workers, and n8n webhooks—plus zero-downtime reloads.</p>
+<h2 id="side-by-side-comparison">Side-by-Side Comparison</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Reverse Proxy / Edge Option</th>
+<th>Auto Let&#39;s Encrypt TLS</th>
+<th>SSE Streaming Config Effort</th>
+<th>Zero-Downtime Reload</th>
+<th>Monthly Infra Cost</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Caddy v2 in Docker on <a href="https://soph1yzzz.github.io/agentstack-hq/go/hostinger/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Hostinger VPS</a></strong></td>
+<td><strong>Built-in automatic</strong></td>
+<td>3 directives (<code>flush_interval -1</code> + timeouts)</td>
+<td><code>caddy reload</code> (instant)</td>
+<td><strong>~$6.49–$8.79/mo</strong> flat VPS</td>
+</tr>
+<tr>
+<td><strong>Nginx + Certbot on VPS</strong></td>
+<td>Manual Certbot cron</td>
+<td>Requires <code>proxy_buffering off</code>, <code>X-Accel-Buffering</code>, chunked headers</td>
+<td><code>nginx -s reload</code></td>
+<td>~$6.49–$8.79/mo flat VPS</td>
+</tr>
+<tr>
+<td><strong>Managed Edge on <a href="https://soph1yzzz.github.io/agentstack-hq/go/railway/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Railway</a></strong></td>
+<td><strong>Built-in automatic</strong></td>
+<td>Zero config (managed proxy)</td>
+<td>Managed rolling deploys</td>
+<td>~$15–$45+/mo (24/7 metered)</td>
+</tr>
+</tbody></table></div>
+<h2 id="the-3-hidden-proxy-defaults-that-break-ai-apps">The 3 Hidden Proxy Defaults That Break AI Apps</h2>
+<ol>
+<li><strong>Response Buffering:</strong> Proxies wait to fill an internal memory buffer before flushing bytes to the browser. For <code>text/event-stream</code> (SSE) LLM outputs, that destroys perceived latency.</li>
+<li><strong>Short Upstream Header Timeouts (30–60s):</strong> Reasoning models and multi-step <a href="https://soph1yzzz.github.io/agentstack-hq/go/n8n/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">n8n</a> AI agent webhooks frequently take 45–120 seconds before emitting their first response byte—tripping default <code>504</code> errors.</li>
+<li><strong>Gzip Compression Pooling:</strong> Enabling global <code>encode gzip zstd</code> on an SSE route causes the compressor to wait for enough bytes to build a compression dictionary, stalling individual tokens.</li>
+</ol>
+<h2 id="the-25-line-production-caddyfile-copy-paste-ready">The 25-Line Production <code>Caddyfile</code> (Copy-Paste Ready)</h2>
+<p>Split your streaming/webhook paths into a dedicated <code>handle</code> block so normal static/JSON routes still benefit from fast defaults while AI routes stream immediately:</p>
+<pre><code class="lang-caddyfile">{
+    email ops@yourdomain.com
+}
+
+ai.yourdomain.com {
+    # Dedicated non-buffered route for LLM SSE streams &amp; slow AI agent webhooks
+    handle /v1/chat/completions* {
+        reverse_proxy http://ai-backend:8000 {
+            # Flush every SSE chunk immediately (disables response buffering)
+            flush_interval -1
+            stream_timeout 30m
+            transport http {
+                # Wait up to 5 minutes for first token / multi-step agent reply
+                response_header_timeout 300s
+                keepalive 3m
+            }
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Standard API / UI routes (safe to compress)
+    handle {
+        encode zstd gzip
+        reverse_proxy http://ai-backend:8000 {
+            transport http {
+                response_header_timeout 60s
+            }
+        }
+    }
+}</code></pre>
+<h2 id="docker-compose-integration-avoid-the-certificate-rate-limit-trap">Docker Compose Integration (Avoid the Certificate Rate-Limit Trap)</h2>
+<p>Always persist <code>/data</code> and <code>/config</code> in named Docker volumes. If you rebuild Caddy without a persistent <code>/data</code> volume, every container restart requests a brand-new Let&#39;s Encrypt certificate—hitting Let&#39;s Encrypt&#39;s weekly rate limit within an hour.</p>
+<pre><code class="lang-yaml">services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - &quot;80:80&quot;
+      - &quot;443:443&quot;
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - ai-net
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  ai-net:
+    driver: bridge</code></pre>
+<p>Note that inside Docker, Caddy connects to your upstream service via the Docker Compose service name (<code>http://ai-backend:8000</code> or <code>http://n8n-main:5678</code>), <strong>never</strong> <code>http://localhost:8000</code>.</p>
+<h2 id="zero-downtime-config-reloads-sse-verification">Zero-Downtime Config Reloads &amp; SSE Verification</h2>
+<p>When you update routes or timeouts in <code>Caddyfile</code>, reload Caddy in-place without dropping active AI streams or TLS sockets:</p>
+<pre><code class="lang-bash">docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile</code></pre>
+<p>Verify unbuffered streaming immediately using <code>curl -N</code> (<code>--no-buffer</code>):</p>
+<pre><code class="lang-bash">curl -N -H &quot;Accept: text/event-stream&quot; https://ai.yourdomain.com/v1/chat/completions</code></pre>
+<p>If tokens print line-by-line immediately instead of waiting until the stream closes, your proxy is production-ready.</p>
+<h2 id="keep-your-vps-focused-on-core-ai-infrastructure">Keep Your VPS Focused on Core AI Infrastructure</h2>
+<p>Run Caddy + Docker on <a href="https://soph1yzzz.github.io/agentstack-hq/go/hostinger/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Hostinger VPS</a> for your AI APIs, RAG backends, and <a href="https://soph1yzzz.github.io/agentstack-hq/go/n8n/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">n8n</a> webhooks—and avoid self-hosting marketing landing pages or email funnels on the same box. Offloading lead capture, checkout funnels, and automated email sequences to <a href="https://soph1yzzz.github.io/agentstack-hq/go/systeme/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Systeme.io</a> ($0 Free / $27/mo Startup) keeps your VPS footprint minimal and isolates customer-facing marketing uptime from backend deployments.</p>
+<h2 id="who-should-choose-what">Who Should Choose What?</h2>
+<ul>
+<li><strong>Choose Caddy v2 + Docker on <a href="https://soph1yzzz.github.io/agentstack-hq/go/hostinger/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Hostinger VPS</a></strong> if you self-host streaming LLMs, FastAPI AI agents, or <a href="https://soph1yzzz.github.io/agentstack-hq/go/n8n/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">n8n</a> webhooks and want automatic HTTPS, zero-buffering SSE, and flat sub-$10/month hosting.</li>
+<li><strong>Choose <a href="https://soph1yzzz.github.io/agentstack-hq/go/railway/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Railway</a></strong> if you want managed edge HTTPS and instant Git-push deploys without writing a <code>Caddyfile</code> or managing Ubuntu firewalls.</li>
+<li><strong>Pair either backend with <a href="https://soph1yzzz.github.io/agentstack-hq/go/systeme/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Systeme.io</a></strong> when you need automated email onboarding and sales funnels without maintaining extra frontend containers.</li>
+</ul>
+<h2 id="recommended-tools-mentioned-in-this-guide">Recommended Tools Mentioned in This Guide</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Tool</th>
+<th>Starting Price</th>
+<th>Best For</th>
+<th>Official Link</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Hostinger VPS</strong></td>
+<td>$4.99/mo</td>
+<td>Low-cost KVM VPS for self-hosting n8n, Ollama, and autonomous AI agent workers</td>
+<td><a href="https://soph1yzzz.github.io/agentstack-hq/go/hostinger/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Get Hostinger VPS</a></td>
+</tr>
+<tr>
+<td><strong>Railway</strong></td>
+<td>$5/mo usage-based</td>
+<td>Deploying Python AI agents, n8n instances, and APIs in under 60 seconds</td>
+<td><a href="https://soph1yzzz.github.io/agentstack-hq/go/railway/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Deploy on Railway</a></td>
+</tr>
+<tr>
+<td><strong>n8n Cloud</strong></td>
+<td>Self-hosted Free / €20/mo Cloud</td>
+<td>Developers building custom LangChain &amp; AI agent pipelines with full code control</td>
+<td><a href="https://soph1yzzz.github.io/agentstack-hq/go/n8n/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Start with n8n</a></td>
+</tr>
+<tr>
+<td><strong>Systeme.io</strong></td>
+<td>Free / $27/mo</td>
+<td>Solopreneurs replacing multiple marketing SaaS subscriptions with one funnel + email stack</td>
+<td><a href="https://soph1yzzz.github.io/agentstack-hq/go/systeme/?ref=docker-caddy-reverse-proxy-ai-webhooks-2026" class="aff-link" rel="sponsored nofollow noopener" target="_blank">Launch Free on Systeme.io</a></td>
+</tr>
+</tbody></table></div>
+<h2 id="frequently-asked-questions">Frequently Asked Questions</h2>
+<h3 id="why-does-caddy-buffer-server-sent-events-sse-from-llm-apis">Why does Caddy buffer Server-Sent Events (SSE) from LLM APIs?</h3>
+<p>Reverse proxies buffer responses by default to optimize packet framing. Setting <code>flush_interval -1</code> inside Caddy&#39;s <code>reverse_proxy</code> block disables response buffering so every SSE token chunk streams to the client immediately.</p>
+<h3 id="what-timeout-should-i-set-in-caddy-for-slow-ai-agent-webhooks">What timeout should I set in Caddy for slow AI agent webhooks?</h3>
+<p>Set <code>response_header_timeout 300s</code> inside <code>transport http</code> to allow up to 5 minutes for initial LLM prefill or multi-step agent execution, and set <code>stream_timeout 30m</code> for lengthy streaming generations.</p>
+<h3 id="does-gzip-compression-break-llm-streaming-in-caddy">Does gzip compression break LLM streaming in Caddy?</h3>
+<p>It can delay token delivery if compression buffers chunks before flushing. Isolating your SSE/streaming endpoint into its own <code>handle</code> block without <code>encode gzip</code> ensures instant token-by-token delivery.</p>
+<h3 id="how-do-i-reload-caddy-in-docker-without-disconnecting-active-users">How do I reload Caddy in Docker without disconnecting active users?</h3>
+<p>Run <code>docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile</code> followed by <code>docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile</code>. Caddy applies the new config gracefully with zero downtime.</p>
+      </article>
+    
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>AgentStack</strong> — Independent Benchmarks, Comparisons &amp; Blueprints for AI Agents and Workflow Automation</p>
+      <p>Transparency note: Some links in this article are affiliate links. If you sign up through them, AgentStack may earn a commission at no extra cost to you. We only recommend tools we evaluate rigorously.</p>
+    </div>
+  </footer>
+</body>
+</html>
